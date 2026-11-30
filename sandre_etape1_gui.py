@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.1"
+__version__ = "4.2.2"
 import os
 import re
 import sys

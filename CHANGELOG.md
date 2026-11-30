@@ -5,6 +5,18 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.2] — 2026-11-30
+
+### Corrections (Parametres.xlsx)
+- **Parametres.xlsx** : suppression du doublon parasite ligne 995.
+  - `NP2EO_CAS_20427-84-3_156609-10-8` apparaissait deux fois : ligne 161 → SANDRE **6369**
+    (correct) et ligne 995 → SANDRE **2875** (erroné, code d'un autre composé).
+  - Le générateur remontait la ligne 995 (CAS renseigné), produisant CP=2875 au lieu de 6369.
+  - Après correction : seule la ligne 161 subsiste → le générateur produit désormais CP=6369.
+  - _Note_ : nécessite un re-run du générateur pour obtenir un XML correct avec 6369.
+
+---
+
 ## [4.2.1] — 2026-11-30
 
 ### Corrections (XML manuel D24-01-1493 EDV, retour v2)
