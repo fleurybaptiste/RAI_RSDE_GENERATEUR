@@ -5,6 +5,28 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.1] — 2026-11-30
+
+### Corrections (XML manuel D24-01-1493 EDV, retour v2)
+- **Parametres.xlsx** : vérification effectuée — aucune modification requise.
+  - `4-NONYLPHENOLS_CAS_84852-15-3` → SANDRE 1958 (4-nonylphénol, correct).
+  - `NP2EO_CAS_20427-84-3_156609-10-8` → SANDRE 6369 (NP2OE, déjà correct).
+- **XML D24-01-1493 `_4.xml`** (version finale à soumettre à l'EDV) :
+  1. `DateDebutReference` corrigé : `2024-01-30` → `2024-01-29`.
+  2. Ajout param **1748** (heptachlore exo-époxyde) Frac=3 (phase dissoute) en ENTREE :
+     Rs=0.02 µg/L (< LQ 0.01), Acc=2, méthode 1326.
+  3. Ajout param **6369** (NP2OE / NP2EO) Frac=156, 3 et 23 en ENTREE, et Frac=156 en SORTIE.
+     Valeurs issues du Builder (`NP2EO_CAS_20427-84-3_156609-10-8`) :
+     - Frac=156 ENTREE : Rs=0.43 µg/L, détecté (Rem=1), Acc=1, Inc=38 %.
+     - Frac=3 ENTREE : Rs=0.05 µg/L (< LQ=0.05), non-détecté (Rem=10), Acc=1.
+     - Frac=23 ENTREE : Rs=705 µg/kg (Unit=162), détecté (Rem=1), Acc=0 (non COFRAC).
+     - Frac=156 SORTIE : Rs=0.05 µg/L (< LQ=0.05), non-détecté (Rem=10), Acc=1.
+  - _Note_ : le Builder possède `NP2EO_CAS_20427-84-3_156609-10-8` → 6369, mais cette
+    entrée était absente lors de la génération initiale du XML (Builder incomplet à l'époque).
+    Pour les futures campagnes, vérifier que le Builder contient bien ce code avant génération.
+
+---
+
 ## [4.2.0] — 2026-10-23
 
 ### Nouveautés
