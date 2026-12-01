@@ -1193,6 +1193,9 @@ class App:
         self.log_text.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
 
+        ttk.Label(root, text=f"v{__version__}", foreground="gray",
+                  anchor="e").pack(fill="x", padx=10, pady=(0, 4))
+
         self.last_output_dir = None
         self.refresh_profiles()
 
