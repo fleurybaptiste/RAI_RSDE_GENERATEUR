@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.6"
+__version__ = "4.2.7"
 import os
 import re
 import sys
@@ -278,6 +278,7 @@ def save_profile(data):
 # Colonnes de sortie (doivent correspondre a ce qu'attend SANDRE_Xlsx_to_XML)
 # ---------------------------------------------------------------------------
 OUTPUT_COLUMNS = [
+    ("ID_Echantillon", "SOURCE", False),
     ("SIRET_Emetteur", "ENVOI", True), ("Nom_Emetteur", "ENVOI", True),
     ("SIRET_Destinataire", "ENVOI", True), ("Nom_Destinataire", "ENVOI", True),
     ("DateDebutReference", "ENVOI", True), ("DateFinReference", "ENVOI", True),
@@ -309,6 +310,7 @@ OUTPUT_COLUMNS = [
 ]
 
 GROUP_COLORS = {
+    "SOURCE": "595959",
     "ENVOI": "1F4E78", "OUVRAGE": "2E75B6", "POINT DE MESURE": "548235",
     "PRELEVEMENT": "BF8F00", "ANALYSE / RESULTAT": "833C00",
 }
@@ -823,6 +825,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
             "LSAna": "", "AccreAna": accre, "AgreAna": agre_ana,
             "IncertAna": fmt_pct(incertitude_pct),
             "ComAna": note_resultat or "",
+            "ID_Echantillon": ech,
             "_src_row": r,
             "_src_id_echant": ech,
             "_src_designation": g(r, "Designation"),

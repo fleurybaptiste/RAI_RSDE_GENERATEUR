@@ -5,6 +5,16 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.7] — 2026-12-01
+
+### Améliorations
+- **Colonne « ID Echantillon » dans le fichier à plat** : première colonne du classeur
+  de résultats (groupe "SOURCE", fond gris), affiche l'ID_ECHANT du Builder pour
+  chaque ligne. Permet de vérifier quel échantillon a été utilisé pour chaque analyse
+  et de détecter les lignes issues d'un ancien échantillon annulé.
+
+---
+
 ## [4.2.6] — 2026-12-01
 
 ### Améliorations
