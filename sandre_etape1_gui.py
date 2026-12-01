@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.4"
+__version__ = "4.2.5"
 import os
 import re
 import sys
@@ -52,8 +52,17 @@ CODE_PRODUIT_TO_FRACTION_LABEL = {
     "ER": "Eau brute",
     "ER_MOYEN_24H": "Eau brute",
     "ER_ICPE": "Eau brute",
-    "ER_FILTRAT": "Phase aqueuse de l'eau (filtrÃ©e, centrifugÃ©e...)",
+    "ER_FILTRAT": "Phase aqueuse de l'eau (filtrée, centrifugée...)",
     "ER_MES": "Phase particulaire de l'eau",
+}
+# Mappage direct CODE_Produit -> CdFractionAnalysee SANDRE (evite la double lookup
+# via frac_label_to_code dont les libelles peuvent differer selon le LIMS exporte).
+CODE_PRODUIT_TO_FRACTION_CODE = {
+    "ER": "23",
+    "ER_MOYEN_24H": "23",
+    "ER_ICPE": "23",
+    "ER_FILTRAT": "3",
+    "ER_MES": "156",
 }
 
 POINT_MESURE_RULES_DEFAUT = [
@@ -715,8 +724,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
             issues.append((r, "Methode metal", f"Verifier que la methode Sandre 715 convient pour '{param_upper}' (regle A4.79)"))
 
         code_produit = g(r, "CODE_Produit")
-        frac_label = CODE_PRODUIT_TO_FRACTION_LABEL.get(code_produit)
-        cd_fraction = frac_label_to_code.get(frac_label, "")
+        cd_fraction = CODE_PRODUIT_TO_FRACTION_CODE.get(code_produit, "")
         if cd_fraction == "":
             issues.append((r, "Fraction", f"Fraction non reconnue pour CODE_Produit={code_produit} (parametre {cd_parametre})"))
 

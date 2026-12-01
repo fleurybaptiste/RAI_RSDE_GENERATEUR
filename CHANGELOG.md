@@ -5,6 +5,20 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.5] — 2026-12-01
+
+### Corrections
+- **Fraction ER_FILTRAT non reconnue** : correction du mapping `CODE_Produit → CdFractionAnalysee`.
+  L'ancienne logique passait par un label texte intermédiaire
+  (`"Phase aqueuse de l'eau (filtrée...)"`) dont l'apostrophe Unicode (U+2019) ne correspondait pas
+  à l'apostrophe droite (U+0027) présente dans `Fractions.xlsx`, renvoyant `""` pour ER_FILTRAT.
+  Remplacé par un dictionnaire direct `CODE_PRODUIT_TO_FRACTION_CODE` :
+  ER → 23, ER_FILTRAT → 3, ER_MES → 156, ER_MOYEN_24H → 23, ER_ICPE → 23.
+  Élimine les 51 alertes "Fraction non reconnue pour CODE_Produit=ER_FILTRAT" observées
+  sur la campagne D24-03-1085 (Châtellerault Hiver 2).
+
+---
+
 ## [4.2.4] — 2026-12-01
 
 ### Améliorations
