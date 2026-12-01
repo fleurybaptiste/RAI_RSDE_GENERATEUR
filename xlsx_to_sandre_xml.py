@@ -31,6 +31,7 @@ SCHEMA_LOCATION = (
 )
 
 COLUMNS = [
+    "ID_Echantillon",
     "SIRET_Emetteur", "Nom_Emetteur", "SIRET_Destinataire", "Nom_Destinataire",
     "DateDebutReference", "DateFinReference",
     "CdOuvrageDepollution", "TypeOuvrageDepollution", "NomOuvrageDepollution",
@@ -72,22 +73,42 @@ def read_rows(xlsx_path):
         raise ValueError("L'onglet 'Resultats' est introuvable dans ce classeur.")
     ws = wb["Resultats"]
 
-    data_start = 3
+    # Cherche la ligne d'en-tête (celle qui contient "SIRET_Emetteur" dans n'importe
+    # quelle colonne) et construit un index nom->colonne à partir des en-têtes réels.
+    # Fallback : mapping positionnel sur COLUMNS (data_start=3).
+    header_row = None
+    col_index = {}
+    max_col = ws.max_column or len(COLUMNS) + 2
     for r in range(1, 6):
-        a1 = str(ws.cell(row=r, column=1).value or "")
-        if "SIRET_Emetteur" in a1:
-            data_start = r + 1
+        for c in range(1, max_col + 1):
+            if "SIRET_Emetteur" in str(ws.cell(row=r, column=c).value or ""):
+                header_row = r
+                break
+        if header_row:
             break
+
+    if header_row:
+        for c in range(1, max_col + 1):
+            raw = str(ws.cell(row=header_row, column=c).value or "")
+            field = raw.split("\n")[0].strip()
+            if field:
+                col_index[field] = c
+        data_start = header_row + 1
+    else:
+        col_index = {name: i + 1 for i, name in enumerate(COLUMNS)}
+        data_start = 3
 
     rows = []
     r = data_start
     while True:
-        any_val = any(ws.cell(row=r, column=c).value not in (None, "") for c in range(1, len(COLUMNS) + 1))
+        any_val = any(ws.cell(row=r, column=c).value not in (None, "")
+                      for c in range(1, max_col + 1))
         if not any_val:
             break
         row = {}
-        for ci, name in enumerate(COLUMNS, start=1):
-            row[name] = cellstr(ws.cell(row=r, column=ci).value)
+        for name in COLUMNS:
+            ci = col_index.get(name)
+            row[name] = cellstr(ws.cell(row=r, column=ci).value) if ci else ""
         row["_excel_row"] = r
         rows.append(row)
         r += 1

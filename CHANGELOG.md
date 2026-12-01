@@ -5,6 +5,22 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.8] — 2026-12-01
+
+### Corrections (xlsx_to_sandre_xml.py — étape 2 XML)
+- **Décalage de colonnes dans la conversion XML** : depuis v4.2.7, le fichier à plat
+  possède `ID_Echantillon` en première colonne. `xlsx_to_sandre_xml.py` lisait les
+  colonnes par index fixe ; l'ajout de cette colonne décalait toutes les valeurs d'un
+  rang (SIRET lisait ID_Echantillon, Nom_Emetteur lisait SIRET, etc.), produisant un XML
+  entièrement corrompu (Frac=4, CdParametre=14:30:00, etc.).
+  - `COLUMNS` : `"ID_Echantillon"` ajouté en première position.
+  - `read_rows` : détection d'en-tête rendue robuste — cherche `SIRET_Emetteur` dans
+    n'importe quelle colonne (pas seulement colonne A) et construit un index
+    `nom → colonne` depuis les en-têtes réels du classeur. Fonctionne avec l'ancien et
+    le nouveau format de fichier à plat.
+
+---
+
 ## [4.2.7] — 2026-12-01
 
 ### Améliorations
