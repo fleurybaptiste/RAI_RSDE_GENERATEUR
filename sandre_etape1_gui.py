@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.2"
+__version__ = "4.2.3"
 import os
 import re
 import sys
@@ -436,13 +436,47 @@ def resolve_station_point(denomination, stations, points, profile):
     }
 
 
+def load_dai_filter(path, log):
+    """Filtre DAI : liste des (CdOuvrageDepollution, CdParametre) autorises.
+    Format attendu : feuille 'DAI' (ou premiere feuille) avec colonnes :
+      - CdParametre          : code SANDRE du parametre (obligatoire)
+      - CdOuvrageDepollution : code ouvrage (optionnel ; vide = tous ouvrages)
+    Retourne None si pas de fichier (pas de filtrage), un set de tuples sinon."""
+    if not path:
+        return None
+    wb = openpyxl.load_workbook(path, data_only=True)
+    sheet_name = next((n for n in wb.sheetnames if "dai" in n.lower()), wb.sheetnames[0])
+    ws = wb[sheet_name]
+    headers = [str(ws.cell(row=1, column=c).value or "").strip()
+               for c in range(1, ws.max_column + 1)]
+    idx = {h: i + 1 for i, h in enumerate(headers) if h}
+    if "CdParametre" not in idx:
+        log("/!\\ Colonne 'CdParametre' absente du fichier DAI ; filtre ignore.")
+        return None
+    col_ouvr = idx.get("CdOuvrageDepollution")
+    col_param = idx["CdParametre"]
+    dai_set = set()
+    for r in range(2, ws.max_row + 1):
+        cp = ws.cell(row=r, column=col_param).value
+        if not cp:
+            continue
+        ouvr = ws.cell(row=r, column=col_ouvr).value if col_ouvr else ""
+        dai_set.add((str(ouvr).strip() if ouvr else "", str(cp).strip()))
+    n_params = len({cp for _, cp in dai_set})
+    n_ouvrages = len({o for o, _ in dai_set if o})
+    log(f"Filtre DAI charge : {n_params} parametre(s) distinct(s), "
+        f"{n_ouvrages} ouvrage(s) specifie(s) (0 = tous ouvrages).")
+    return dai_set
+
+
 def run_generation(extraction_path, parametres_path, unites_path, fractions_path,
                     methodes_path, profile, date_debut, date_fin, log, referentiel_path=None,
-                    points_stations_path=None):
+                    points_stations_path=None, dai_path=None):
     log(f"Lecture du profil '{profile.get('nom_profil')}'...")
 
     ref_by_pair, ref_by_param = load_referentiel(referentiel_path, log)
     ref_stations, ref_points = load_points_stations(points_stations_path, log)
+    dai_set = load_dai_filter(dai_path, log)
 
     log("Chargement des tables de correspondance...")
     wb_param = openpyxl.load_workbook(parametres_path, data_only=True)
@@ -764,6 +798,24 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
         deduped.append(row)
     output_rows = deduped
     log(f"{len(output_rows)} ligne(s) apres suppression des doublons.")
+
+    if dai_set is not None:
+        filtered_dai, n_exclus = [], 0
+        for row in output_rows:
+            cp = str(row.get("CdParametre") or "")
+            ouvr = str(row.get("CdOuvrageDepollution") or "")
+            if not cp:
+                filtered_dai.append(row)
+                continue
+            if (ouvr, cp) in dai_set or ("", cp) in dai_set:
+                filtered_dai.append(row)
+            else:
+                n_exclus += 1
+                issues.append((row["_src_row"], "Filtre DAI",
+                                f"Parametre {cp} exclu : absent du filtre DAI pour ouvrage '{ouvr}'"))
+        output_rows = filtered_dai
+        log(f"Filtre DAI : {n_exclus} ligne(s) exclue(s), {len(output_rows)} ligne(s) retenues.")
+
     log(f"{len(issues)} point(s) signale(s) - voir le rapport joint.")
 
     return output_rows, issues
@@ -1035,6 +1087,7 @@ class App:
             "methodes": tk.StringVar(value=os.path.join(app_dir(), "Methodes.xlsx")),
             "referentiel": tk.StringVar(value=os.path.join(app_dir(), "LQ_Incertitude.xlsx")),
             "points_stations": tk.StringVar(),
+            "dai": tk.StringVar(),
         }
         self.date_debut = tk.StringVar()
         self.date_fin = tk.StringVar()
@@ -1049,6 +1102,7 @@ class App:
         self._file_row(files_frame, 4, "Methodes.xlsx", "methodes")
         self._file_row(files_frame, 5, "RÃ©fÃ©rentiel LQ/Incertitude (optionnel)", "referentiel")
         self._file_row(files_frame, 6, "RÃ©fÃ©rence multi-stations (optionnel)", "points_stations")
+        self._file_row(files_frame, 7, "Filtre DAI (optionnel)", "dai")
 
         prof_frame = ttk.LabelFrame(root, text="Station")
         prof_frame.pack(fill="x", padx=10, pady=8)
@@ -1133,6 +1187,7 @@ class App:
         methodes = self.paths["methodes"].get().strip()
         referentiel = self.paths["referentiel"].get().strip()
         points_stations = self.paths["points_stations"].get().strip()
+        dai = self.paths["dai"].get().strip()
         for label, p in [("extraction", extraction), ("Parametres.xlsx", parametres),
                           ("Unites.xlsx", unites), ("Fractions.xlsx", fractions),
                           ("Methodes_Labo_Sandre.xlsx", methodes)]:
@@ -1144,6 +1199,9 @@ class App:
             return
         if points_stations and not os.path.isfile(points_stations):
             messagebox.showerror("Fichier manquant", f"Fichier introuvable : RÃ©fÃ©rence multi-stations\n{points_stations}", parent=self.root)
+            return
+        if dai and not os.path.isfile(dai):
+            messagebox.showerror("Fichier manquant", f"Fichier introuvable : Filtre DAI\n{dai}", parent=self.root)
             return
         if not self.profile_var.get():
             messagebox.showwarning("Profil manquant", "Choisissez ou crÃ©ez un profil de station.", parent=self.root)
@@ -1164,17 +1222,17 @@ class App:
             target=self._run,
             args=(extraction, parametres, unites, fractions, methodes, profile,
                   self.date_debut.get().strip(), self.date_fin.get().strip(), referentiel or None,
-                  points_stations or None),
+                  points_stations or None, dai or None),
             daemon=True,
         )
         thread.start()
 
     def _run(self, extraction, parametres, unites, fractions, methodes, profile, date_debut, date_fin,
-              referentiel=None, points_stations=None):
+              referentiel=None, points_stations=None, dai=None):
         try:
             output_rows, issues = run_generation(
                 extraction, parametres, unites, fractions, methodes, profile, date_debut, date_fin, self.log,
-                referentiel_path=referentiel, points_stations_path=points_stations
+                referentiel_path=referentiel, points_stations_path=points_stations, dai_path=dai
             )
             base_dir = os.path.dirname(extraction)
             safe_name = re.sub(r"[^A-Za-z0-9_\-]", "_", profile.get("nom_profil", "Station"))

@@ -5,6 +5,21 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.3] — 2026-12-01
+
+### Nouveautés
+- **Filtre DAI** : nouvelle entrée "Filtre DAI (optionnel)" dans l'interface.
+  Permet de charger un fichier Excel listant les paramètres SANDRE autorisés
+  (et optionnellement les ouvrages concernés), afin de n'exporter dans le fichier
+  à plat que les analyses effectivement demandées par la DAI du client.
+  Format attendu : feuille "DAI" (ou première feuille) avec colonnes :
+    - `CdParametre`           : code SANDRE du paramètre (obligatoire)
+    - `CdOuvrageDepollution`  : code ouvrage (optionnel, vide = tous ouvrages)
+  Les lignes exclues sont tracées dans le rapport _a_verifier (catégorie "Filtre DAI").
+  Sans fichier DAI : comportement inchangé, tous les paramètres sont exportés.
+
+---
+
 ## [4.2.2] — 2026-11-30
 
 ### Corrections (Parametres.xlsx)
