@@ -5,6 +5,20 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.4] — 2026-12-01
+
+### Améliorations
+- **Filtre DAI XML** : le champ "Filtre DAI" accepte désormais les fichiers **XML COM_LABO**
+  (format SANDRE — fichiers DAI tels que transmis par l'EDV), en plus du format Excel de secours.
+  - Parseur XML : extrait les `(CdLocalPrelevement, CdParametre)` de chaque `<Prelevement>`.
+    CdLocalPrelevement=3 → ENTREE (PM=3), CdLocalPrelevement=4 → SORTIE (PM=4).
+  - Le filtre opère désormais sur `NumeroPointMesure` × `CdParametre` :
+    un paramètre absent de la DAI pour ce point de mesure est exclu même s'il existe pour l'autre.
+  - Format Excel conservé en fallback (auto-détection par extension `.xml` / `.xlsx`).
+  - Boîte de dialogue "Parcourir" propose les deux formats : `*.xml *.xlsx`.
+
+---
+
 ## [4.2.3] — 2026-12-01
 
 ### Nouveautés

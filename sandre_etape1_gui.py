@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.3"
+__version__ = "4.2.4"
 import os
 import re
 import sys
@@ -436,14 +436,39 @@ def resolve_station_point(denomination, stations, points, profile):
     }
 
 
-def load_dai_filter(path, log):
-    """Filtre DAI : liste des (CdOuvrageDepollution, CdParametre) autorises.
-    Format attendu : feuille 'DAI' (ou premiere feuille) avec colonnes :
-      - CdParametre          : code SANDRE du parametre (obligatoire)
-      - CdOuvrageDepollution : code ouvrage (optionnel ; vide = tous ouvrages)
-    Retourne None si pas de fichier (pas de filtrage), un set de tuples sinon."""
-    if not path:
+def _dai_from_xml(path, log):
+    """Parse un fichier COM_LABO (DAI XML SANDRE) et retourne le filtre.
+    Structure : <Prelevement>/<LocalPrelevement>/<CdLocalPrelevement> (3=ENTREE, 4=SORTIE)
+                + <Echantillon>/<Analyse>/<Parametre>/<CdParametre> par point."""
+    import xml.etree.ElementTree as ET
+    tree = ET.parse(path)
+    root = tree.getroot()
+    ns_m = re.match(r'\{([^}]+)\}', root.tag)
+    pfx = ("{" + ns_m.group(1) + "}") if ns_m else ""
+    per_pm = {}
+    for prelevement in root.iter(f"{pfx}Prelevement"):
+        lp_el = prelevement.find(f"{pfx}LocalPrelevement/{pfx}CdLocalPrelevement")
+        if lp_el is None:
+            continue
+        pm = str(lp_el.text or "").strip()
+        if not pm:
+            continue
+        for analyse in prelevement.iter(f"{pfx}Analyse"):
+            cp_el = analyse.find(f"{pfx}Parametre/{pfx}CdParametre")
+            if cp_el is not None and cp_el.text:
+                per_pm.setdefault(pm, set()).add(str(cp_el.text).strip())
+    n_pm = len(per_pm)
+    n_params = len({cp for s in per_pm.values() for cp in s})
+    if not per_pm:
+        log("/!\\ Aucun parametre trouve dans le fichier DAI XML ; filtre ignore.")
         return None
+    log(f"Filtre DAI (XML COM_LABO) charge : {n_params} parametre(s) distinct(s) "
+        f"sur {n_pm} point(s) de mesure (LocalPrelevement).")
+    return {"per_pm": per_pm, "all_pms": set()}
+
+
+def _dai_from_xlsx(path, log):
+    """Parse un Excel DAI (format simplifie, colonnes CdParametre/CdOuvrageDepollution)."""
     wb = openpyxl.load_workbook(path, data_only=True)
     sheet_name = next((n for n in wb.sheetnames if "dai" in n.lower()), wb.sheetnames[0])
     ws = wb[sheet_name]
@@ -451,22 +476,46 @@ def load_dai_filter(path, log):
                for c in range(1, ws.max_column + 1)]
     idx = {h: i + 1 for i, h in enumerate(headers) if h}
     if "CdParametre" not in idx:
-        log("/!\\ Colonne 'CdParametre' absente du fichier DAI ; filtre ignore.")
+        log("/!\\ Colonne 'CdParametre' absente du fichier DAI Excel ; filtre ignore.")
         return None
     col_ouvr = idx.get("CdOuvrageDepollution")
     col_param = idx["CdParametre"]
-    dai_set = set()
+    all_pms, per_pm = set(), {}
     for r in range(2, ws.max_row + 1):
         cp = ws.cell(row=r, column=col_param).value
         if not cp:
             continue
+        cp_str = str(cp).strip()
         ouvr = ws.cell(row=r, column=col_ouvr).value if col_ouvr else ""
-        dai_set.add((str(ouvr).strip() if ouvr else "", str(cp).strip()))
-    n_params = len({cp for _, cp in dai_set})
-    n_ouvrages = len({o for o, _ in dai_set if o})
-    log(f"Filtre DAI charge : {n_params} parametre(s) distinct(s), "
-        f"{n_ouvrages} ouvrage(s) specifie(s) (0 = tous ouvrages).")
-    return dai_set
+        ouvr_str = str(ouvr).strip() if ouvr else ""
+        if ouvr_str:
+            per_pm.setdefault(ouvr_str, set()).add(cp_str)
+        else:
+            all_pms.add(cp_str)
+    n_params = len(all_pms | {cp for s in per_pm.values() for cp in s})
+    if not all_pms and not per_pm:
+        log("/!\\ Aucun parametre trouve dans le fichier DAI Excel ; filtre ignore.")
+        return None
+    log(f"Filtre DAI (Excel) charge : {n_params} parametre(s) distinct(s).")
+    return {"per_pm": per_pm, "all_pms": all_pms}
+
+
+def load_dai_filter(path, log):
+    """Charge le filtre DAI depuis un fichier XML (COM_LABO SANDRE) ou Excel.
+    - XML : extrait les (CdLocalPrelevement, CdParametre) de chaque Prelevement.
+    - Excel : colonnes CdParametre + CdOuvrageDepollution (optionnel, vide=tous PM).
+    Retourne None si pas de fichier, sinon {"per_pm": {pm: {cp,...}}, "all_pms": {cp,...}}."""
+    if not path:
+        return None
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        if ext == ".xml":
+            return _dai_from_xml(path, log)
+        else:
+            return _dai_from_xlsx(path, log)
+    except Exception as e:
+        log(f"/!\\ Erreur lecture fichier DAI '{os.path.basename(path)}' : {e} ; filtre ignore.")
+        return None
 
 
 def run_generation(extraction_path, parametres_path, unites_path, fractions_path,
@@ -476,7 +525,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
 
     ref_by_pair, ref_by_param = load_referentiel(referentiel_path, log)
     ref_stations, ref_points = load_points_stations(points_stations_path, log)
-    dai_set = load_dai_filter(dai_path, log)
+    dai_filter = load_dai_filter(dai_path, log)
 
     log("Chargement des tables de correspondance...")
     wb_param = openpyxl.load_workbook(parametres_path, data_only=True)
@@ -799,20 +848,24 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
     output_rows = deduped
     log(f"{len(output_rows)} ligne(s) apres suppression des doublons.")
 
-    if dai_set is not None:
+    if dai_filter is not None:
+        per_pm = dai_filter["per_pm"]
+        all_pms = dai_filter["all_pms"]
         filtered_dai, n_exclus = [], 0
         for row in output_rows:
             cp = str(row.get("CdParametre") or "")
-            ouvr = str(row.get("CdOuvrageDepollution") or "")
+            num_pm = str(row.get("NumeroPointMesure") or "")
             if not cp:
                 filtered_dai.append(row)
                 continue
-            if (ouvr, cp) in dai_set or ("", cp) in dai_set:
+            in_all = cp in all_pms
+            in_pm = num_pm in per_pm and cp in per_pm[num_pm]
+            if in_all or in_pm:
                 filtered_dai.append(row)
             else:
                 n_exclus += 1
                 issues.append((row["_src_row"], "Filtre DAI",
-                                f"Parametre {cp} exclu : absent du filtre DAI pour ouvrage '{ouvr}'"))
+                                f"Parametre {cp} exclu : absent du filtre DAI pour PM={num_pm}"))
         output_rows = filtered_dai
         log(f"Filtre DAI : {n_exclus} ligne(s) exclue(s), {len(output_rows)} ligne(s) retenues.")
 
@@ -1102,7 +1155,10 @@ class App:
         self._file_row(files_frame, 4, "Methodes.xlsx", "methodes")
         self._file_row(files_frame, 5, "RÃ©fÃ©rentiel LQ/Incertitude (optionnel)", "referentiel")
         self._file_row(files_frame, 6, "RÃ©fÃ©rence multi-stations (optionnel)", "points_stations")
-        self._file_row(files_frame, 7, "Filtre DAI (optionnel)", "dai")
+        self._file_row(files_frame, 7, "Filtre DAI XML ou XLSX (optionnel)", "dai",
+                       filetypes=[("DAI (XML ou Excel)", "*.xml *.xlsx"),
+                                  ("XML COM_LABO", "*.xml"),
+                                  ("Classeur Excel", "*.xlsx")])
 
         prof_frame = ttk.LabelFrame(root, text="Station")
         prof_frame.pack(fill="x", padx=10, pady=8)
@@ -1140,13 +1196,15 @@ class App:
         self.last_output_dir = None
         self.refresh_profiles()
 
-    def _file_row(self, parent, row, label, key):
+    def _file_row(self, parent, row, label, key, filetypes=None):
         ttk.Label(parent, text=label, width=28).grid(row=row, column=0, padx=8, pady=4, sticky="w")
         ttk.Entry(parent, textvariable=self.paths[key], width=55).grid(row=row, column=1, padx=8, pady=4)
-        ttk.Button(parent, text="Parcourir...", command=lambda k=key: self.browse(k)).grid(row=row, column=2, padx=4)
+        ttk.Button(parent, text="Parcourir...", command=lambda k=key, ft=filetypes: self.browse(k, ft)).grid(row=row, column=2, padx=4)
 
-    def browse(self, key):
-        path = filedialog.askopenfilename(title="Choisir un fichier", filetypes=[("Classeur Excel", "*.xlsx")],
+    def browse(self, key, filetypes=None):
+        if filetypes is None:
+            filetypes = [("Classeur Excel", "*.xlsx")]
+        path = filedialog.askopenfilename(title="Choisir un fichier", filetypes=filetypes,
                                            parent=self.root)
         if path:
             self.paths[key].set(path)
