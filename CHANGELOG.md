@@ -5,6 +5,21 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.6] — 2026-12-01
+
+### Améliorations
+- **Doublon : conservation de l'échantillon le plus récent** : en cas de lignes dupliquées
+  (même point/date/paramètre/fraction), le générateur conserve désormais la ligne dont
+  `ID_ECHANT` a le suffixe numérique le plus élevé (convention « annule et remplace »),
+  au lieu de garder systématiquement la première occurrence.
+  Exemple : E24-50512 (remplaçant) est conservé, E24-26640 (annulé) est écarté.
+  Le message de doublon précise maintenant quel échantillon a été conservé.
+- **Colonne « ID Echantillon » dans le rapport _a_verifier** : chaque ligne du rapport
+  inclut désormais l'identifiant de l'échantillon source (`ID_ECHANT` du Builder),
+  ce qui permet de vérifier et de tracer l'origine de chaque anomalie.
+
+---
+
 ## [4.2.5] — 2026-12-01
 
 ### Corrections

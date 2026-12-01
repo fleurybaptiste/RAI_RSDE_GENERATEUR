@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.5"
+__version__ = "4.2.6"
 import os
 import re
 import sys
@@ -636,31 +636,31 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
         if not code_param or code_param in PARAM_METADATA_EXCLUS:
             continue
 
+        ech = g(r, "ID_ECHANT") or ""
+
         denomination = g(r, "Denomination")
         num_pm, lb_pm, loc_pm = find_point_mesure(denomination, point_rules)
         if not loc_pm:
-            issues.append((r, "Point de mesure", f"Non reconnu depuis Denomination='{denomination}'"))
+            issues.append((r, ech, "Point de mesure", f"Non reconnu depuis Denomination='{denomination}'"))
 
         station = resolve_station_point(denomination, ref_stations, ref_points, profile)
         if ref_points and not station["_matched"]:
-            issues.append((r, "Station", f"Denomination='{denomination}' ne correspond a aucun prefixe de la reference multi-stations ; repli sur le profil"))
+            issues.append((r, ech, "Station", f"Denomination='{denomination}' ne correspond a aucun prefixe de la reference multi-stations ; repli sur le profil"))
 
         cd_parametre = param_map.get(code_param)
         if cd_parametre in (None, ""):
-            issues.append((r, "Parametre", f"CODE_PARAMETRE '{code_param}' absent de Parametres.xlsx"))
+            issues.append((r, ech, "Parametre", f"CODE_PARAMETRE '{code_param}' absent de Parametres.xlsx"))
             cd_parametre = ""
 
         unite_txt = g(r, "Unite")
         cd_unite = unit_map.get(unite_txt, "")
         if unite_txt not in (None, "", "/") and cd_unite in (None, ""):
-            issues.append((r, "Unite", f"Unite '{unite_txt}' absente de Unites.xlsx"))
+            issues.append((r, ech, "Unite", f"Unite '{unite_txt}' absente de Unites.xlsx"))
 
         rs_analyse, cd_rem, note_resultat = parse_resultat(g(r, "Resultat_Analyse"))
 
         cofrac = g(r, "Cofrac_analyse")
         accre = {"Vrai": "1", "Faux": "2"}.get(cofrac, "0")
-
-        ech = g(r, "ID_ECHANT")
         heure_prlvt, duree_prlvt = prlvt_info.get(ech, ("", ""))
 
         incertitude_pct = to_float(g(r, "Incertitude"))
@@ -696,37 +696,37 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
                                   if approx else " (a verifier)")
                 if incertitude_pct is None and to_float(ref_incert) is not None:
                     incertitude_pct = to_float(ref_incert)
-                    issues.append((r, f"Incertitude auto{suffix}", f"Completee depuis le referentiel LQ/Incertitude pour parametre {cd_parametre}{detail_suffix}"))
+                    issues.append((r, ech, f"Incertitude auto{suffix}", f"Completee depuis le referentiel LQ/Incertitude pour parametre {cd_parametre}{detail_suffix}"))
                 if limiteq_val is None and to_float(ref_lq) is not None:
                     limiteq_val = to_float(ref_lq)
-                    issues.append((r, f"LQ auto{suffix}", f"Completee depuis le referentiel LQ/Incertitude pour parametre {cd_parametre}{detail_suffix}"))
+                    issues.append((r, ech, f"LQ auto{suffix}", f"Completee depuis le referentiel LQ/Incertitude pour parametre {cd_parametre}{detail_suffix}"))
         if incertitude_pct is not None and incertitude_pct > 100:
-            issues.append((r, "Incertitude", f"{incertitude_pct}% plafonnee a 99.6% (decision labo/responsable, cf regle E4.63)"))
+            issues.append((r, ech, "Incertitude", f"{incertitude_pct}% plafonnee a 99.6% (decision labo/responsable, cf regle E4.63)"))
             incertitude_pct = 99.6
 
         if incertitude_pct is None and profile.get("finalite_analyse", "11") == "11":
             incertitude_pct = 50.0
-            issues.append((r, "Incertitude defaut 50%", f"Aucune incertitude connue pour parametre {cd_parametre} (ni extraction, ni referentiel) ; valeur par defaut 50% appliquee sur directive N+1"))
+            issues.append((r, ech, "Incertitude defaut 50%", f"Aucune incertitude connue pour parametre {cd_parametre} (ni extraction, ni referentiel) ; valeur par defaut 50% appliquee sur directive N+1"))
 
         param_upper = (g(r, "Analyse_Denomination") or "").upper()
         agre_ana = profile.get("agre_ana_defaut", "0")
         if str(cd_parametre) in PARAMS_AGREMENT_OBLIGATOIRE:
             agre_ana = profile.get("agre_ana_agrement", "1")
-            issues.append((r, "Agrement", f"Parametre {cd_parametre} soumis a agrement obligatoire (A4.75)"))
+            issues.append((r, ech, "Agrement", f"Parametre {cd_parametre} soumis a agrement obligatoire (A4.75)"))
 
         code_methode_labo = g(r, "CODE_METHODE")
         cd_methode = methode_map.get(_norm_code(code_methode_labo) or "", "")
         if any(m in param_upper for m in METAUX_METHODE_715):
             cd_methode = "715"
         if cd_methode == "" and code_methode_labo not in (None, "", "NA"):
-            issues.append((r, "Methode", f"Methode labo '{code_methode_labo}' (parametre {cd_parametre}) sans correspondance connue"))
+            issues.append((r, ech, "Methode", f"Methode labo '{code_methode_labo}' (parametre {cd_parametre}) sans correspondance connue"))
         if any(m in param_upper for m in METAUX_METHODE_715):
-            issues.append((r, "Methode metal", f"Verifier que la methode Sandre 715 convient pour '{param_upper}' (regle A4.79)"))
+            issues.append((r, ech, "Methode metal", f"Verifier que la methode Sandre 715 convient pour '{param_upper}' (regle A4.79)"))
 
         code_produit = g(r, "CODE_Produit")
         cd_fraction = CODE_PRODUIT_TO_FRACTION_CODE.get(code_produit, "")
         if cd_fraction == "":
-            issues.append((r, "Fraction", f"Fraction non reconnue pour CODE_Produit={code_produit} (parametre {cd_parametre})"))
+            issues.append((r, ech, "Fraction", f"Fraction non reconnue pour CODE_Produit={code_produit} (parametre {cd_parametre})"))
 
         cd_support = station["CdSupport"] or default_support
         cd_unite_final = cd_unite
@@ -736,9 +736,9 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
             in_situ = "1"
 
         if limiteq_val is None:
-            issues.append((r, "LQAna", f"Limite de quantification manquante pour parametre {cd_parametre}"))
+            issues.append((r, ech, "LQAna", f"Limite de quantification manquante pour parametre {cd_parametre}"))
         if incertitude_pct is None:
-            issues.append((r, "IncertAna", f"Incertitude manquante pour parametre {cd_parametre}"))
+            issues.append((r, ech, "IncertAna", f"Incertitude manquante pour parametre {cd_parametre}"))
 
         # DateDepot (colonne AC) : date + heure de depot au labo = reception ET analyse.
         # Prioritaire sur les anciennes colonnes Date_rcpt/heure_rcpt/Date_Fin_Examen.
@@ -759,7 +759,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
                     date_rcpt = fmt_date(g(r, "DatePrelv"))
                 if heure_rcpt == "":
                     heure_rcpt = "11:00:00"
-                issues.append((r, "Reception auto", "DateDepot absent, completee par convention RSDE (jour du prelevement, 11h00)"))
+                issues.append((r, ech, "Reception auto", "DateDepot absent, completee par convention RSDE (jour du prelevement, 11h00)"))
 
         if date_analyse == "":
             date_analyse = fmt_date(g(r, "Date_Fin_Examen"))
@@ -768,7 +768,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
                 date_analyse = fmt_date(g(r, "DatePrelv"))
                 heure_analyse = ""
                 if date_analyse != "":
-                    issues.append((r, "DateAnalyse auto", "DateDepot et Date_Fin_Examen absents, completee avec DatePrelv"))
+                    issues.append((r, ech, "DateAnalyse auto", "DateDepot et Date_Fin_Examen absents, completee avec DatePrelv"))
 
         # A4.81 : si resultat < LQ et code remarque = 1 (valeur certifiee), corriger
         # automatiquement en 10 (valeur < LQ, non certifiee) pour eviter le rejet SANDRE
@@ -776,7 +776,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
             try:
                 if float(rs_analyse) < float(limiteq_val):
                     cd_rem = "10"
-                    issues.append((r, "A4.81 auto", f"Resultat {rs_analyse} < LQ {limiteq_val} pour parametre {cd_parametre} : CdRemAnalyse 1 -> 10"))
+                    issues.append((r, ech, "A4.81 auto", f"Resultat {rs_analyse} < LQ {limiteq_val} pour parametre {cd_parametre} : CdRemAnalyse 1 -> 10"))
             except (ValueError, TypeError):
                 pass
 
@@ -824,6 +824,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
             "IncertAna": fmt_pct(incertitude_pct),
             "ComAna": note_resultat or "",
             "_src_row": r,
+            "_src_id_echant": ech,
             "_src_designation": g(r, "Designation"),
             "_src_code_produit": code_produit,
             "_src_analyse_denomination": g(r, "Analyse_Denomination"),
@@ -836,23 +837,52 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
     log(f"{len(output_rows)} ligne(s) d'analyse lues.")
 
     # Deduplication Sandre (E4.43) : un seul releve par (point, date, parametre,
-    # fraction, finalite, in-situ/labo)
-    seen = {}
+    # fraction, finalite, in-situ/labo). En cas de doublons, l'echantillon avec
+    # le numero le plus eleve (le plus recent, convention "annule et remplace")
+    # est conserve.
+    def _dedup_key(row):
+        cd_param_key = row["CdParametre"] or f"_non_resolu_{row['_src_row']}"
+        return (row["CdOuvrageDepollution"], row["NumeroPointMesure"], row["DatePrlvt"],
+                cd_param_key, row["CdFractionAnalysee"], row["FinaliteAnalyse"], row["InSituAnalyse"])
+
+    def _ech_sort_key(ech_str):
+        """Extrait le suffixe numerique pour comparer les echantillons (E24-26640 -> 26640)."""
+        if not ech_str:
+            return (0, 0)
+        parts = str(ech_str).split("-")
+        try:
+            return (1, int(parts[-1]))
+        except (ValueError, IndexError):
+            return (0, 0)
+
+    # Passe 1 : pour chaque cle, determiner la ligne gagnante (ID_ECHANT le plus eleve)
+    winner_by_key = {}
+    for row in output_rows:
+        key = _dedup_key(row)
+        if key not in winner_by_key:
+            winner_by_key[key] = row
+        elif _ech_sort_key(row.get("_src_id_echant")) > _ech_sort_key(winner_by_key[key].get("_src_id_echant")):
+            winner_by_key[key] = row
+
+    winner_row_ids = {id(r) for r in winner_by_key.values()}
+
+    # Passe 2 : construire deduped, emettre les issues pour les lignes ecartees
     deduped = []
     for row in output_rows:
-        # Si CdParametre n'a pas ete resolu (signale en "Parametre" dans les
-        # issues), on ne peut pas savoir si 2 lignes sont de vrais doublons :
-        # on les garde toutes les deux (cle rendue unique via la ligne source)
-        # plutot que de risquer de faire disparaitre une mesure a tort.
-        cd_param_key = row["CdParametre"] or f"_non_resolu_{row['_src_row']}"
-        key = (row["CdOuvrageDepollution"], row["NumeroPointMesure"], row["DatePrlvt"], cd_param_key,
-               row["CdFractionAnalysee"], row["FinaliteAnalyse"], row["InSituAnalyse"])
-        if key in seen:
-            issues.append((row["_src_row"], "Doublon",
-                            f"Ecartee, doublon de la ligne {seen[key]} (meme point/date/parametre/fraction)"))
-            continue
-        seen[key] = row["_src_row"]
-        deduped.append(row)
+        if id(row) in winner_row_ids:
+            deduped.append(row)
+        else:
+            key = _dedup_key(row)
+            winner_row = winner_by_key[key]
+            curr_ech = row.get("_src_id_echant") or ""
+            winner_ech = winner_row.get("_src_id_echant") or ""
+            if curr_ech and winner_ech and curr_ech != winner_ech:
+                detail = (f"Ecartee, doublon de la ligne {winner_row['_src_row']} "
+                          f"(echantillon {winner_ech} plus recent conserve)")
+            else:
+                detail = (f"Ecartee, doublon de la ligne {winner_row['_src_row']} "
+                          f"(meme point/date/parametre/fraction)")
+            issues.append((row["_src_row"], row.get("_src_id_echant") or "", "Doublon", detail))
     output_rows = deduped
     log(f"{len(output_rows)} ligne(s) apres suppression des doublons.")
 
@@ -872,8 +902,8 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
                 filtered_dai.append(row)
             else:
                 n_exclus += 1
-                issues.append((row["_src_row"], "Filtre DAI",
-                                f"Parametre {cp} exclu : absent du filtre DAI pour PM={num_pm}"))
+                issues.append((row["_src_row"], row.get("_src_id_echant") or "", "Filtre DAI",
+                               f"Parametre {cp} exclu : absent du filtre DAI pour PM={num_pm}"))
         output_rows = filtered_dai
         log(f"Filtre DAI : {n_exclus} ligne(s) exclue(s), {len(output_rows)} ligne(s) retenues.")
 
@@ -959,20 +989,21 @@ def write_issues_xlsx(issues, out_path):
     ws = wb.active
     ws.title = "A_verifier"
     ws.sheet_view.showGridLines = False
-    headers = ["Ligne extraction", "Categorie", "Detail"]
-    widths = [16, 20, 90]
+    headers = ["Ligne extraction", "ID Echantillon", "Categorie", "Detail"]
+    widths = [16, 16, 20, 90]
     for i, (h, w) in enumerate(zip(headers, widths), start=1):
         c = ws.cell(row=1, column=i, value=h)
         c.font, c.fill, c.alignment, c.border = header_font, header_fill, wrap_center, border_all
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
-    for i, (r, cat, detail) in enumerate(issues, start=2):
+    for i, (r, ech_id, cat, detail) in enumerate(issues, start=2):
         ws.cell(row=i, column=1, value=r).font = normal_font
-        ws.cell(row=i, column=2, value=cat).font = normal_font
-        ws.cell(row=i, column=3, value=detail).font = normal_font
-        for c in range(1, 4):
+        ws.cell(row=i, column=2, value=ech_id).font = normal_font
+        ws.cell(row=i, column=3, value=cat).font = normal_font
+        ws.cell(row=i, column=4, value=detail).font = normal_font
+        for c in range(1, 5):
             ws.cell(row=i, column=c).border = border_all
-            ws.cell(row=i, column=c).alignment = wrap if c == 3 else wrap_center
+            ws.cell(row=i, column=c).alignment = wrap if c == 4 else wrap_center
     wb.save(out_path)
 
 
