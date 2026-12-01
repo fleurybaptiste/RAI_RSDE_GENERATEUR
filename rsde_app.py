@@ -145,7 +145,7 @@ class HomeScreen(BaseScreen):
         self.theme_switch = ctk.CTkSwitch(theme_row, text="", width=40, command=self.toggle_theme)
         self.theme_switch.pack(side="left")
 
-        ctk.CTkLabel(self, text="IANESCO SAS — outil interne RSDE",
+        ctk.CTkLabel(self, text=f"IANESCO SAS — outil interne RSDE  |  v{etape1.__version__}",
                      font=ctk.CTkFont(size=11),
                      text_color=("gray50", "gray50")).place(relx=0.5, rely=0.96, anchor="center")
 
@@ -195,6 +195,10 @@ class Etape1Screen(BaseScreen):
         self._file_row(files_box, "Referentiel LQ/Incertitude (optionnel)", "referentiel", False,
                         default=os.path.join(APP_DIR, "Referentiel_LQ_Incertitude_IANESCO.xlsx"))
         self._file_row(files_box, "Reference multi-stations (optionnel)", "points_stations", False)
+        self._file_row(files_box, "Filtre DAI XML ou XLSX (optionnel)", "dai", False,
+                       filetypes=[("DAI (XML ou Excel)", "*.xml *.xlsx"),
+                                  ("XML COM_LABO", "*.xml"),
+                                  ("Classeur Excel", "*.xlsx")])
 
         station_box = ctk.CTkFrame(body)
         station_box.pack(fill="x", pady=(0, 14))
@@ -233,7 +237,7 @@ class Etape1Screen(BaseScreen):
 
         self.refresh_profiles()
 
-    def _file_row(self, parent, label, key, required, default=""):
+    def _file_row(self, parent, label, key, required, default="", filetypes=None):
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", padx=14, pady=4)
         ctk.CTkLabel(row, text=label, width=280, anchor="w").pack(side="left")
@@ -242,12 +246,13 @@ class Etape1Screen(BaseScreen):
         if default:
             entry.insert(0, default)
         ctk.CTkButton(row, text="Parcourir...", width=100,
-                      command=lambda e=entry: self._browse(e)).pack(side="left")
+                      command=lambda e=entry, ft=filetypes: self._browse(e, ft)).pack(side="left")
         self.path_rows[key] = (entry, required)
 
-    def _browse(self, entry):
-        path = filedialog.askopenfilename(title="Choisir un fichier",
-                                           filetypes=[("Classeur Excel", "*.xlsx *.xlsm")])
+    def _browse(self, entry, filetypes=None):
+        if filetypes is None:
+            filetypes = [("Classeur Excel", "*.xlsx *.xlsm")]
+        path = filedialog.askopenfilename(title="Choisir un fichier", filetypes=filetypes)
         if path:
             entry.delete(0, "end")
             entry.insert(0, path)
@@ -310,6 +315,7 @@ class Etape1Screen(BaseScreen):
                 paths["methodes"], profile, date_debut, date_fin, lambda msg: None,
                 referentiel_path=paths.get("referentiel"),
                 points_stations_path=paths.get("points_stations"),
+                dai_path=paths.get("dai"),
             )
         except Exception as e:
             self.after(0, lambda: self._on_error(e))
