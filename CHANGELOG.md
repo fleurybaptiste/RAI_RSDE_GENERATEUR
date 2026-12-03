@@ -5,6 +5,23 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.12] — 2026-12-03
+
+### Corrections (sandre_etape1_gui.py — étape 1 fichier à plat)
+- **Analyses sans CdMethode exclues du fichier à plat** : lorsqu'un code méthode labo
+  n'a pas de correspondance dans `Methodes.xlsx` (ou est vide/NA), `CdMethode` reste vide.
+  Or `CdMethode` est un champ obligatoire XSD — l'inclure produisait une analyse sans
+  `<MethodeAna>` dans le XML, entraînant une erreur XSD par analyse concernée.
+  Correction : ces analyses sont désormais **exclues du fichier à plat** (et du XML),
+  exactement comme les doublons. Elles restent tracées dans le rapport `_a_verifier`
+  (catégorie "Methode") avec le message "analyse exclue du fichier à plat".
+  - Dossier affecté : D24-11-1783 Loudun (114 analyses sans correspondance méthode
+    → 110 erreurs XSD après déduction des doublons et filtre DAI).
+  - Solution de fond recommandée : compléter `Methodes.xlsx` avec les codes SANDRE
+    correspondant aux codes méthode labo non reconnus.
+
+---
+
 ## [4.2.11] — 2026-12-03
 
 ### Corrections (sandre_etape1_gui.py — étape 1 fichier à plat)

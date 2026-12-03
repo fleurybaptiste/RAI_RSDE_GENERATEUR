@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.11"
+__version__ = "4.2.12"
 import os
 import re
 import sys
@@ -720,8 +720,12 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
         cd_methode = methode_map.get(_norm_code(code_methode_labo) or "", "")
         if any(m in param_upper for m in METAUX_METHODE_715):
             cd_methode = "715"
-        if cd_methode == "" and code_methode_labo not in (None, "", "NA"):
-            issues.append((r, ech, "Methode", f"Methode labo '{code_methode_labo}' (parametre {cd_parametre}) sans correspondance connue"))
+        if cd_methode == "":
+            if code_methode_labo not in (None, "", "NA"):
+                issues.append((r, ech, "Methode", f"Methode labo '{code_methode_labo}' (parametre {cd_parametre}) sans correspondance — analyse exclue du fichier a plat"))
+            else:
+                issues.append((r, ech, "Methode", f"Methode labo vide ou NA (parametre {cd_parametre}) — analyse exclue du fichier a plat"))
+            continue
         if any(m in param_upper for m in METAUX_METHODE_715):
             issues.append((r, ech, "Methode metal", f"Verifier que la methode Sandre 715 convient pour '{param_upper}' (regle A4.79)"))
 
