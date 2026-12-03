@@ -5,6 +5,18 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.11] — 2026-12-03
+
+### Corrections (sandre_etape1_gui.py — étape 1 fichier à plat)
+- **Annulation correctif AccreAna v4.2.10** : le code `0` (INCONNU) appliqué en v4.2.10
+  pour `Cofrac_analyse = "Faux"` s'est révélé aggraver les erreurs du parseur SANDRE
+  (336 erreurs au lieu de 110). Restauration du code `2` (NON ACCRÉDITÉ, nomenclature
+  SANDRE 299) qui était la valeur d'origine et est sémantiquement correct.
+  Les 110 erreurs originales sont en cours d'investigation — elles ne proviennent pas
+  de la valeur AccreAna.
+
+---
+
 ## [4.2.10] — 2026-12-03
 
 ### Corrections (sandre_etape1_gui.py — étape 1 fichier à plat)

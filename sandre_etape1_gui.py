@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.10"
+__version__ = "4.2.11"
 import os
 import re
 import sys
@@ -662,7 +662,7 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
         rs_analyse, cd_rem, note_resultat = parse_resultat(g(r, "Resultat_Analyse"))
 
         cofrac = g(r, "Cofrac_analyse")
-        accre = {"Vrai": "1", "Faux": "0"}.get(cofrac, "0")
+        accre = {"Vrai": "1", "Faux": "2"}.get(cofrac, "0")
         heure_prlvt, duree_prlvt = prlvt_info.get(ech, ("", ""))
 
         incertitude_pct = to_float(g(r, "Incertitude"))
