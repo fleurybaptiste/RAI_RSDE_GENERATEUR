@@ -208,10 +208,8 @@ def build_xml(rows):
                 pr_info = pr_data["info"]
                 prlvt_el = sub(pt_el, "Prlvt")
                 sub(prlvt_el, "DatePrlvt", date_pr)
-                if pr_info["HeurePrlvt"]:
-                    sub(prlvt_el, "HeurePrlvt", pr_info["HeurePrlvt"])
-                if pr_info["DureePrlvt"]:
-                    sub(prlvt_el, "DureePrlvt", pr_info["DureePrlvt"])
+                sub(prlvt_el, "HeurePrlvt", pr_info["HeurePrlvt"] or "10:00:00")
+                sub(prlvt_el, "DureePrlvt", pr_info["DureePrlvt"] or "23:00:00")
                 if pr_info["SIRET_Preleveur"] or pr_info["Nom_Preleveur"]:
                     build_intervenant(prlvt_el, "Preleveur", pr_info["SIRET_Preleveur"], pr_info["Nom_Preleveur"])
                 if pr_info["ConformitePrlvt"]:

@@ -5,6 +5,15 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.9] — 2026-12-03
+
+### Corrections (xlsx_to_sandre_xml.py — étape 2 XML)
+- **HeurePrlvt et DureePrlvt vides** : lorsque ces champs ne sont pas renseignés dans
+  le fichier à plat, les balises étaient absentes du XML SANDRE. Ajout de valeurs par
+  défaut : `HeurePrlvt = 10:00:00`, `DureePrlvt = 23:00:00`.
+
+---
+
 ## [4.2.8] — 2026-12-01
 
 ### Corrections (xlsx_to_sandre_xml.py — étape 2 XML)
