@@ -5,6 +5,20 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.10] — 2026-12-03
+
+### Corrections (sandre_etape1_gui.py — étape 1 fichier à plat)
+- **AccreAna / AccrePrlvt invalide pour analyses non-COFRAC** : lorsque `Cofrac_analyse`
+  valait `"Faux"` dans le Builder, le générateur produisait le code `2` pour `AccreAna`
+  et `AccrePrlvt`. Or `2` n'est pas une valeur valide dans le XSD FCT_ASSAIN v4 — cela
+  rendait le fichier XML **NON CONFORME** (110 erreurs sur le parseur SANDRE) pour toute
+  campagne comportant des analyses non-accrédités COFRAC.
+  Correction : `Cofrac_analyse = "Faux"` → code `0` (non renseigné / sans accréditation).
+  - Dossier affecté : D24-11-1783 Loudun (127 analyses avec AccreAna=2).
+  - Dossiers avec toutes analyses COFRAC (`AccreAna=1`) : non affectés.
+
+---
+
 ## [4.2.9] — 2026-12-03
 
 ### Corrections (xlsx_to_sandre_xml.py — étape 2 XML)
