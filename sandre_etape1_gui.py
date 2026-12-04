@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.12"
+__version__ = "4.2.13"
 import os
 import re
 import sys
@@ -913,6 +913,33 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
                                f"Parametre {cp} exclu : absent du filtre DAI pour PM={num_pm}"))
         output_rows = filtered_dai
         log(f"Filtre DAI : {n_exclus} ligne(s) exclue(s), {len(output_rows)} ligne(s) retenues.")
+
+        # Verification inverse : parametres demandes par la DAI absents du fichier a plat final
+        present_in_flat = set()
+        for row in output_rows:
+            cp_f = str(row.get("CdParametre") or "")
+            pm_f = str(row.get("NumeroPointMesure") or "")
+            if cp_f:
+                present_in_flat.add((pm_f, cp_f))
+        present_cps = {cp for _, cp in present_in_flat}
+        n_absent = 0
+        for cp in sorted(all_pms):
+            if cp not in present_cps:
+                n_absent += 1
+                issues.append(("", "", "DAI non couverte",
+                               f"Parametre SANDRE {cp} demande par la DAI absent du fichier a plat"))
+        for pm in sorted(per_pm):
+            for cp in sorted(per_pm[pm]):
+                if cp in all_pms:
+                    continue
+                if (pm, cp) not in present_in_flat:
+                    n_absent += 1
+                    issues.append(("", "", "DAI non couverte",
+                                   f"Parametre SANDRE {cp} demande par la DAI pour PM={pm} absent du fichier a plat"))
+        if n_absent:
+            log(f"/!\\ DAI non couverte : {n_absent} parametre(s) absent(s) du fichier a plat.")
+        else:
+            log("DAI entierement couverte : tous les parametres sont presents dans le fichier a plat.")
 
     log(f"{len(issues)} point(s) signale(s) - voir le rapport joint.")
 

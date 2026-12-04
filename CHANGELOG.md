@@ -5,6 +5,23 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.13] — 2026-12-04
+
+### Améliorations (sandre_etape1_gui.py — étape 1 fichier à plat)
+- **Vérification de couverture DAI** : lorsqu'un fichier DAI est fourni, le générateur
+  vérifie maintenant dans les deux sens :
+  1. _(existant)_ Exclure les analyses non demandées par la DAI (catégorie "Filtre DAI").
+  2. _(nouveau)_ Signaler les paramètres demandés par la DAI qui sont **absents** du
+     fichier à plat final — quelle qu'en soit la cause (méthode inconnue, doublon écarté,
+     paramètre absent de l'extraction Builder, etc.).
+  Ces paramètres manquants apparaissent dans `_a_verifier` sous la catégorie
+  **"DAI non couverte"** avec le code SANDRE concerné et le point de mesure si applicable.
+  Un message de synthèse est également affiché dans le journal de génération :
+  - `"DAI non couverte : N paramètre(s) absent(s) du fichier à plat"` si des manques existent
+  - `"DAI entièrement couverte : tous les paramètres sont présents"` si tout est OK
+
+---
+
 ## [4.2.12] — 2026-12-03
 
 ### Corrections (sandre_etape1_gui.py — étape 1 fichier à plat)
