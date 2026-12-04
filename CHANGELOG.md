@@ -5,6 +5,32 @@ Format : `MAJEUR.MINEUR.PATCH` — voir [Semantic Versioning](https://semver.org
 
 ---
 
+## [4.2.14] — 2026-12-04
+
+### Améliorations (sandre_etape1_gui.py — étape 1 fichier à plat)
+- **Rapport de couverture DAI hyper-détaillé** : lorsqu'un fichier DAI XML (COM_LABO)
+  est fourni, le générateur produit maintenant un fichier
+  `_couverture_dai.xlsx` listant **toutes les analyses demandées** dans la DAI avec
+  leur statut `OK` / `ABSENT` dans le fichier à plat final.
+  Chaque ligne du rapport contient :
+  - `PM` — point de mesure (3=ENTREE, 4=SORTIE)
+  - `Station` — libellé ENTREE/SORTIE
+  - `CdStation` — code station SANDRE depuis la DAI
+  - `CdParametre` — code SANDRE du paramètre
+  - `CdFraction` — code SANDRE de la fraction analysée (extrait de `<CdFractionAnalysee>`,
+    champ OBLIGATOIRE dans la DAI COM_LABO v1.1)
+  - `Statut` — `OK` (vert) si présent dans le fichier à plat, `ABSENT` (rouge) sinon
+  Les lignes `ABSENT` apparaissent en premier (tri par statut), pour identification
+  immédiate des manques.
+- **Vérification inverse enrichie** : pour les DAI XML, la vérification se fait
+  désormais par triplet `(PM, CdParametre, CdFraction)` au lieu de paire `(PM, CdParametre)`,
+  ce qui détecte aussi les analyses présentes mais avec une fraction incorrecte.
+  Pour les DAI Excel (sans fraction), la vérification par `(PM, CdParametre)` est conservée.
+- Parseur `_dai_from_xml` enrichi : extrait en plus `CdFractionAnalysee` et
+  `CdStationPrelevement` depuis chaque `<Analyse>` de la DAI.
+
+---
+
 ## [4.2.13] — 2026-12-04
 
 ### Améliorations (sandre_etape1_gui.py — étape 1 fichier à plat)

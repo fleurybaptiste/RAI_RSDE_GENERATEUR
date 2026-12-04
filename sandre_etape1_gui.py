@@ -8,7 +8,7 @@ Gere des "profils de station" (SIRET, ouvrage, dates par defaut...) que l'on
 sauvegarde/recharge d'une campagne a l'autre, pour n'importe quel client.
 """
 
-__version__ = "4.2.13"
+__version__ = "4.2.14"
 import os
 import re
 import sys
@@ -450,13 +450,17 @@ def resolve_station_point(denomination, stations, points, profile):
 def _dai_from_xml(path, log):
     """Parse un fichier COM_LABO (DAI XML SANDRE) et retourne le filtre.
     Structure : <Prelevement>/<LocalPrelevement>/<CdLocalPrelevement> (3=ENTREE, 4=SORTIE)
-                + <Echantillon>/<Analyse>/<Parametre>/<CdParametre> par point."""
+                + <StationPrelevement>/<CdStationPrelevement>
+                + <Echantillon>/<Analyse>/<Parametre>/<CdParametre>
+                + <Echantillon>/<Analyse>/<FractionAnalysee>/<CdFractionAnalysee> (OBLIGATOIRE COM_LABO)"""
     import xml.etree.ElementTree as ET
     tree = ET.parse(path)
     root = tree.getroot()
     ns_m = re.match(r'\{([^}]+)\}', root.tag)
     pfx = ("{" + ns_m.group(1) + "}") if ns_m else ""
     per_pm = {}
+    dai_analyses = []   # [{pm, station, cp, frac}] — pour le rapport de couverture detaille
+    seen_tuples = set()  # (pm, cp, frac) — evite les doublons dans la liste
     for prelevement in root.iter(f"{pfx}Prelevement"):
         lp_el = prelevement.find(f"{pfx}LocalPrelevement/{pfx}CdLocalPrelevement")
         if lp_el is None:
@@ -464,18 +468,27 @@ def _dai_from_xml(path, log):
         pm = str(lp_el.text or "").strip()
         if not pm:
             continue
+        st_el = prelevement.find(f"{pfx}StationPrelevement/{pfx}CdStationPrelevement")
+        station = str(st_el.text or "").strip() if st_el is not None else ""
         for analyse in prelevement.iter(f"{pfx}Analyse"):
             cp_el = analyse.find(f"{pfx}Parametre/{pfx}CdParametre")
+            frac_el = analyse.find(f"{pfx}FractionAnalysee/{pfx}CdFractionAnalysee")
             if cp_el is not None and cp_el.text:
-                per_pm.setdefault(pm, set()).add(str(cp_el.text).strip())
+                cp = str(cp_el.text).strip()
+                frac = str(frac_el.text).strip() if frac_el is not None and frac_el.text else ""
+                per_pm.setdefault(pm, set()).add(cp)
+                key = (pm, cp, frac)
+                if key not in seen_tuples:
+                    seen_tuples.add(key)
+                    dai_analyses.append({"pm": pm, "station": station, "cp": cp, "frac": frac})
     n_pm = len(per_pm)
     n_params = len({cp for s in per_pm.values() for cp in s})
     if not per_pm:
         log("/!\\ Aucun parametre trouve dans le fichier DAI XML ; filtre ignore.")
         return None
     log(f"Filtre DAI (XML COM_LABO) charge : {n_params} parametre(s) distinct(s) "
-        f"sur {n_pm} point(s) de mesure (LocalPrelevement).")
-    return {"per_pm": per_pm, "all_pms": set()}
+        f"sur {n_pm} point(s) de mesure, {len(dai_analyses)} combinaison(s) CP+fraction.")
+    return {"per_pm": per_pm, "all_pms": set(), "dai_analyses": dai_analyses}
 
 
 def _dai_from_xlsx(path, log):
@@ -914,36 +927,56 @@ def run_generation(extraction_path, parametres_path, unites_path, fractions_path
         output_rows = filtered_dai
         log(f"Filtre DAI : {n_exclus} ligne(s) exclue(s), {len(output_rows)} ligne(s) retenues.")
 
-        # Verification inverse : parametres demandes par la DAI absents du fichier a plat final
-        present_in_flat = set()
-        for row in output_rows:
-            cp_f = str(row.get("CdParametre") or "")
-            pm_f = str(row.get("NumeroPointMesure") or "")
-            if cp_f:
-                present_in_flat.add((pm_f, cp_f))
-        present_cps = {cp for _, cp in present_in_flat}
+        # Verification inverse : analyses demandees par la DAI absentes du fichier a plat final
+        dai_analyses_list = dai_filter.get("dai_analyses")
         n_absent = 0
-        for cp in sorted(all_pms):
-            if cp not in present_cps:
-                n_absent += 1
-                issues.append(("", "", "DAI non couverte",
-                               f"Parametre SANDRE {cp} demande par la DAI absent du fichier a plat"))
-        for pm in sorted(per_pm):
-            for cp in sorted(per_pm[pm]):
-                if cp in all_pms:
-                    continue
-                if (pm, cp) not in present_in_flat:
+        if dai_analyses_list:
+            # DAI XML : verification par (PM, CP, Frac) — precision maximale
+            present_in_flat = set()
+            for row in output_rows:
+                cp_f = str(row.get("CdParametre") or "")
+                pm_f = str(row.get("NumeroPointMesure") or "")
+                frac_f = str(row.get("CdFractionAnalysee") or "")
+                if cp_f:
+                    present_in_flat.add((pm_f, cp_f, frac_f))
+            for d in dai_analyses_list:
+                key = (d["pm"], d["cp"], d["frac"])
+                if key not in present_in_flat:
+                    n_absent += 1
+                    frac_label = f", Frac={d['frac']}" if d["frac"] else ""
+                    station_label = f", Station={d['station']}" if d["station"] else ""
+                    issues.append(("", "", "DAI non couverte",
+                                   f"CP={d['cp']}{frac_label} pour PM={d['pm']}{station_label} absent du fichier a plat"))
+        else:
+            # DAI Excel : verification par (PM, CP) uniquement (pas de fraction dans l'Excel)
+            present_in_flat_2d = set()
+            for row in output_rows:
+                cp_f = str(row.get("CdParametre") or "")
+                pm_f = str(row.get("NumeroPointMesure") or "")
+                if cp_f:
+                    present_in_flat_2d.add((pm_f, cp_f))
+            present_cps = {cp for _, cp in present_in_flat_2d}
+            for cp in sorted(all_pms):
+                if cp not in present_cps:
                     n_absent += 1
                     issues.append(("", "", "DAI non couverte",
-                                   f"Parametre SANDRE {cp} demande par la DAI pour PM={pm} absent du fichier a plat"))
+                                   f"Parametre SANDRE {cp} demande par la DAI absent du fichier a plat"))
+            for pm in sorted(per_pm):
+                for cp in sorted(per_pm[pm]):
+                    if cp in all_pms:
+                        continue
+                    if (pm, cp) not in present_in_flat_2d:
+                        n_absent += 1
+                        issues.append(("", "", "DAI non couverte",
+                                       f"Parametre SANDRE {cp} demande par la DAI pour PM={pm} absent du fichier a plat"))
         if n_absent:
-            log(f"/!\\ DAI non couverte : {n_absent} parametre(s) absent(s) du fichier a plat.")
+            log(f"/!\\ DAI non couverte : {n_absent} analyse(s) absente(s) du fichier a plat.")
         else:
-            log("DAI entierement couverte : tous les parametres sont presents dans le fichier a plat.")
+            log("DAI entierement couverte : toutes les analyses sont presentes dans le fichier a plat.")
 
     log(f"{len(issues)} point(s) signale(s) - voir le rapport joint.")
 
-    return output_rows, issues
+    return output_rows, issues, dai_filter
 
 
 # ---------------------------------------------------------------------------
@@ -1039,6 +1072,66 @@ def write_issues_xlsx(issues, out_path):
             ws.cell(row=i, column=c).border = border_all
             ws.cell(row=i, column=c).alignment = wrap if c == 4 else wrap_center
     wb.save(out_path)
+
+
+def write_couverture_dai_xlsx(dai_analyses_list, output_rows, out_path):
+    """Genere un rapport de couverture DAI par analyse (PM, Station, CP, Fraction, Statut).
+    dai_analyses_list : [{pm, station, cp, frac}] extrait de _dai_from_xml.
+    Retourne le nombre d'analyses absentes."""
+    FONT_NAME = "Arial"
+    header_font = Font(name=FONT_NAME, size=10, bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="1F4E78")
+    normal_font = Font(name=FONT_NAME, size=10)
+    fill_ok = PatternFill("solid", fgColor="C6EFCE")
+    fill_absent = PatternFill("solid", fgColor="FFC7CE")
+    thin = Side(style="thin", color="BFBFBF")
+    border_all = Border(left=thin, right=thin, top=thin, bottom=thin)
+    wrap_center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    PM_LABEL = {"3": "ENTREE", "4": "SORTIE"}
+
+    present_in_flat = set()
+    for row in output_rows:
+        cp_f = str(row.get("CdParametre") or "")
+        pm_f = str(row.get("NumeroPointMesure") or "")
+        frac_f = str(row.get("CdFractionAnalysee") or "")
+        if cp_f:
+            present_in_flat.add((pm_f, cp_f, frac_f))
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Couverture DAI"
+    ws.sheet_view.showGridLines = False
+
+    headers = ["PM", "Station", "CdStation", "CdParametre", "CdFraction", "Statut"]
+    widths = [8, 12, 14, 14, 12, 12]
+    for i, (h, w) in enumerate(zip(headers, widths), start=1):
+        c = ws.cell(row=1, column=i, value=h)
+        c.font, c.fill, c.alignment, c.border = header_font, header_fill, wrap_center, border_all
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = "A2"
+
+    rows_sorted = sorted(
+        dai_analyses_list,
+        key=lambda d: (1 if (d["pm"], d["cp"], d["frac"]) in present_in_flat else 0,
+                       d["pm"], d["cp"], d["frac"])
+    )
+
+    n_absent = 0
+    for i, d in enumerate(rows_sorted, start=2):
+        is_present = (d["pm"], d["cp"], d["frac"]) in present_in_flat
+        statut = "OK" if is_present else "ABSENT"
+        fill = fill_ok if is_present else fill_absent
+        if not is_present:
+            n_absent += 1
+        vals = [d["pm"], PM_LABEL.get(d["pm"], d["pm"]), d["station"],
+                d["cp"], d["frac"], statut]
+        for j, v in enumerate(vals, start=1):
+            c = ws.cell(row=i, column=j, value=v)
+            c.font, c.fill, c.border, c.alignment = normal_font, fill, border_all, wrap_center
+
+    wb.save(out_path)
+    return n_absent
 
 
 def write_completion_request_xlsx(output_rows, out_path):
@@ -1364,7 +1457,7 @@ class App:
     def _run(self, extraction, parametres, unites, fractions, methodes, profile, date_debut, date_fin,
               referentiel=None, points_stations=None, dai=None):
         try:
-            output_rows, issues = run_generation(
+            output_rows, issues, dai_filter = run_generation(
                 extraction, parametres, unites, fractions, methodes, profile, date_debut, date_fin, self.log,
                 referentiel_path=referentiel, points_stations_path=points_stations, dai_path=dai
             )
@@ -1373,6 +1466,7 @@ class App:
             out_xlsx = os.path.join(base_dir, f"Resultats_{safe_name}_{date_debut}_{date_fin}.xlsx")
             out_issues = os.path.join(base_dir, f"Resultats_{safe_name}_{date_debut}_{date_fin}_a_verifier.xlsx")
             out_completer = os.path.join(base_dir, f"Resultats_{safe_name}_{date_debut}_{date_fin}_LQ_Incertitude_a_completer.xlsx")
+            out_couverture = os.path.join(base_dir, f"Resultats_{safe_name}_{date_debut}_{date_fin}_couverture_dai.xlsx")
             write_resultats_xlsx(output_rows, out_xlsx)
             if issues:
                 write_issues_xlsx(issues, out_issues)
@@ -1383,17 +1477,24 @@ class App:
                 out_completer = None
             else:
                 self.log(f"{nb_a_completer} ligne(s) sans LQ/Incertitude : voir {os.path.basename(out_completer)}")
+            dai_analyses_list = (dai_filter or {}).get("dai_analyses")
+            if dai_analyses_list:
+                nb_absent = write_couverture_dai_xlsx(dai_analyses_list, output_rows, out_couverture)
+                self.log(f"Rapport couverture DAI : {len(dai_analyses_list)} analyse(s) DAI, "
+                         f"{nb_absent} absente(s) — voir {os.path.basename(out_couverture)}")
+            else:
+                out_couverture = None
         except Exception as e:
             self.log(f"\nERREUR : {e}")
             self.log(traceback.format_exc())
             self.root.after(0, lambda: self._on_done(False, None))
             return
-        self.root.after(0, lambda: self._on_done(True, (out_xlsx, out_issues, out_completer, len(issues))))
+        self.root.after(0, lambda: self._on_done(True, (out_xlsx, out_issues, out_completer, out_couverture, len(issues))))
 
     def _on_done(self, success, result):
         self.gen_btn.configure(state="normal")
         if success:
-            out_xlsx, out_issues, out_completer, nb_issues = result
+            out_xlsx, out_issues, out_completer, out_couverture, nb_issues = result
             self.last_output_dir = os.path.dirname(out_xlsx)
             self.open_folder_btn.configure(state="normal")
             self.status_var.set(f"TerminÃ© : {out_xlsx} ({nb_issues} point(s) Ã  vÃ©rifier)")
@@ -1402,6 +1503,8 @@ class App:
                 msg += f"\n\n{nb_issues} point(s) Ã  vÃ©rifier :\n{out_issues}"
             if out_completer:
                 msg += f"\n\nLQ/Incertitude manquantes Ã  faire complÃ©ter par le labo :\n{out_completer}"
+            if out_couverture:
+                msg += "\n\nRapport couverture DAI (OK / ABSENT par analyse) :\n" + out_couverture
             messagebox.showinfo("TerminÃ©", msg, parent=self.root)
         else:
             self.status_var.set("Ã‰chec, voir le journal.")
