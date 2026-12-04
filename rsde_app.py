@@ -310,7 +310,7 @@ class Etape1Screen(BaseScreen):
 
     def _run(self, paths, profile, date_debut, date_fin):
         try:
-            rows, issues = etape1.run_generation(
+            rows, issues, _dai_filter = etape1.run_generation(
                 paths["extraction"], paths["parametres"], paths["unites"], paths["fractions"],
                 paths["methodes"], profile, date_debut, date_fin, lambda msg: None,
                 referentiel_path=paths.get("referentiel"),
